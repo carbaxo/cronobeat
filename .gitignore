@@ -11,3 +11,5 @@ fichas/.venv/
 __pycache__/
 # Salidas
 fichas/salida/
+cajas/.venv/
+cajas/vistas/

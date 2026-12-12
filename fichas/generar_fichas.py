@@ -12,6 +12,7 @@ volteando por el borde largo.
 
 Uso:
     python generar_fichas.py canciones.csv -o salida/cartas.pdf
+    python generar_fichas.py mazos/rock/canciones.csv --mazo Rock -o salida/rock.pdf
     python generar_fichas.py canciones.csv --tam 65 --pagina letter
 """
 from __future__ import annotations
@@ -123,7 +124,8 @@ def ajustar_texto(texto: str, fuente: str, ancho: float, tam_max: float, tam_min
     return lineas, tam_min
 
 
-def dibujar_anverso(c: Canvas, x: float, y: float, lado: float, carta: Carta, fuente_negrita: str) -> None:
+def dibujar_anverso(c: Canvas, x: float, y: float, lado: float, carta: Carta, fuente_negrita: str,
+                    mazo: str = "") -> None:
     cx, cy = x + lado / 2, y + lado / 2
     # Anillos de "vinilo" alrededor del QR.
     # El anillo interior queda fuera de la esquina de la zona blanca del QR.
@@ -145,6 +147,14 @@ def dibujar_anverso(c: Canvas, x: float, y: float, lado: float, carta: Carta, fu
     d = Drawing(tam_qr, tam_qr, transform=[tam_qr / ancho_qr, 0, 0, tam_qr / alto_qr, 0, 0])
     d.add(qr)
     renderPDF.draw(d, c, cx - tam_qr / 2, cy - tam_qr / 2)
+
+    # Nombre del mazo bajo el QR, dentro del anillo interior (no destripa nada).
+    if mazo:
+        ancho_max = lado * 0.42
+        lineas, tam = ajustar_texto(mazo.upper(), fuente_negrita, ancho_max, lado * 0.045, lado * 0.03, 1)
+        c.setFillColor(ROSA)
+        c.setFont(fuente_negrita, tam)
+        c.drawCentredString(cx, cy - tam_qr / 2 - margen - tam * 1.05, lineas[0])
 
 
 def dibujar_reverso(c: Canvas, x: float, y: float, lado: float, carta: Carta,
@@ -197,7 +207,8 @@ def marcas_de_corte(c: Canvas, x0: float, y0: float, columnas: int, filas: int, 
         c.line(x0 + ancho_total + hueco, y, x0 + ancho_total + hueco + largo, y)
 
 
-def generar_pdf(cartas: list[Carta], salida: Path, lado_mm: float, pagina, bordes: bool) -> int:
+def generar_pdf(cartas: list[Carta], salida: Path, lado_mm: float, pagina, bordes: bool,
+                mazo: str = "") -> int:
     fuente, fuente_negrita = registrar_fuentes()
     ancho_pag, alto_pag = pagina
     lado = lado_mm * mm
@@ -212,7 +223,7 @@ def generar_pdf(cartas: list[Carta], salida: Path, lado_mm: float, pagina, borde
 
     salida.parent.mkdir(parents=True, exist_ok=True)
     c = Canvas(str(salida), pagesize=pagina)
-    c.setTitle("Cronobeat - cartas")
+    c.setTitle(f"Cronobeat - {mazo}" if mazo else "Cronobeat - cartas")
 
     def posicion(indice: int, espejo: bool) -> tuple[float, float]:
         col, fila = indice % columnas, indice // columnas
@@ -225,7 +236,7 @@ def generar_pdf(cartas: list[Carta], salida: Path, lado_mm: float, pagina, borde
         # Anversos
         for i, carta in enumerate(hoja):
             x, y = posicion(i, espejo=False)
-            dibujar_anverso(c, x, y, lado, carta, fuente_negrita)
+            dibujar_anverso(c, x, y, lado, carta, fuente_negrita, mazo)
             if bordes:
                 c.setStrokeColor(GRIS_CORTE)
                 c.setLineWidth(0.2)
@@ -249,13 +260,14 @@ def main() -> None:
     p.add_argument("--tam", type=float, default=60, help="lado de la carta en mm (por defecto 60)")
     p.add_argument("--pagina", choices=["a4", "letter"], default="a4")
     p.add_argument("--bordes", action="store_true", help="dibuja el contorno de cada carta en el anverso")
+    p.add_argument("--mazo", default="", help="nombre del mazo, impreso bajo el QR (p. ej. \"Rock\")")
     args = p.parse_args()
 
     cartas = leer_canciones(args.csv)
     if not cartas:
         raise SystemExit("No hay cartas válidas en el CSV.")
     pagina = A4 if args.pagina == "a4" else letter
-    hojas = generar_pdf(cartas, args.salida, args.tam, pagina, args.bordes)
+    hojas = generar_pdf(cartas, args.salida, args.tam, pagina, args.bordes, args.mazo)
     print(f"{len(cartas)} cartas en {hojas} hojas ({hojas * 2} páginas) -> {args.salida}")
     print("Imprime a doble cara, volteando por el borde largo, y al 100 % (sin 'ajustar a página').")
 
